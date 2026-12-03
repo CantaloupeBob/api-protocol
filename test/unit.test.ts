@@ -42,3 +42,10 @@ describe("envelope encryption", () => {
     expect(() => decryptSecret(env)).toThrow();
   });
 });
+
+describe("EIP-712 domain", () => {
+  it("has no chainId, so wallets don't have to switch networks to sign", async () => {
+    const { SIGNED_REQUEST_DOMAIN } = await import("../src/middleware/auth.js");
+    expect(SIGNED_REQUEST_DOMAIN).toEqual({ name: "AgentProtocol", version: "1" });
+  });
+});

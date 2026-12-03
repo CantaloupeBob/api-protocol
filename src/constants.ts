@@ -22,15 +22,22 @@ export const SIGNED_ACTIONS = {
   triggerCreate: "trigger:create",
   triggerUpdate: "trigger:update",
   triggerDelete: "trigger:delete",
+  commandCreate: "command:create",
+  faucetDrip: "faucet:drip",
 } as const;
 export type SignedAction = (typeof SIGNED_ACTIONS)[keyof typeof SIGNED_ACTIONS];
 
 // Hyperliquid
 export const HYPERLIQUID_NETWORKS = {
-  Mainnet: { apiUrl: "https://api.hyperliquid.xyz", signatureChainId: "0xa4b1" },
+  Mainnet: {
+    apiUrl: "https://api.hyperliquid.xyz",
+    evmRpcUrl: "https://rpc.hyperliquid.xyz/evm",
+    evmChainId: 999,
+  },
   Testnet: {
     apiUrl: "https://api.hyperliquid-testnet.xyz",
-    signatureChainId: "0x66eee",
+    evmRpcUrl: "https://rpc.hyperliquid-testnet.xyz/evm",
+    evmChainId: 998,
   },
 } as const;
 export const HYPERLIQUID_REQUEST_TIMEOUT_MS = 10_000;
@@ -51,3 +58,17 @@ export const TRIGGER_LIMITS = {
   moveWindowMs: { min: 100, max: 3_600_000 },
 } as const;
 export const DECIMAL_STRING_PATTERN = /^\d{1,20}(\.\d{1,12})?$/;
+
+// Commands (immediate agent actions: open / close / cancel / transfer)
+export const COMMAND_LIMITS = {
+  /** Commands per Account that may be pending or running at once. */
+  maxInFlightPerAccount: 5,
+  maxSlippageBps: 1_000,
+  defaultSlippageBps: 100,
+  listDefaultLimit: 50,
+  listMaxLimit: 200,
+} as const;
+
+// Faucet
+export const FAUCET_DEFAULT_AMOUNT = "0.1";
+export const FAUCET_DEFAULT_COOLDOWN_MS = 60 * 60_000;

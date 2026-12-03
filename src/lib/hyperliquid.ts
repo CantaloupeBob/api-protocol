@@ -49,18 +49,66 @@ export async function assertTradable(asset: string, leverage: number) {
   }
 }
 
-/** Whether `agentAddress` is currently an approved, unexpired agent of `user` on Hyperliquid. */
+/** Current mid price of a perp, from Hyperliquid's `allMids`. Indicative: the backend triggers on its own feed. */
+export async function getMidPrice(asset: string): Promise<number> {
+  const mids = await info<Record<string, string>>({ type: "allMids" });
+  const price = Number(mids[asset]);
+  if (!Number.isFinite(price) || price <= 0) {
+    throw AppError.upstream(`Hyperliquid has no current price for ${asset}`);
+  }
+  return price;
+}
+
+/** Open perp positions (coin names) and resting orders (incl. TP/SL trigger orders) of Hyperliquid account `user`. */
+export async function getOpenExposure(
+  user: Address,
+): Promise<{ positions: string[]; openOrders: number }> {
+  const [state, orders] = await Promise.all([
+    info<{ assetPositions: { position: { coin: string; szi: string } }[] }>({
+      type: "clearinghouseState",
+      user,
+    }),
+    info<unknown[]>({ type: "frontendOpenOrders", user }),
+  ]);
+  return {
+    positions: state.assetPositions
+      .filter((p) => Number(p.position.szi) !== 0)
+      .map((p) => p.position.coin),
+    openOrders: orders.length,
+  };
+}
+
+/** Whether `agentAddress` is currently an approved, unexpired agent of Hyperliquid account `user` (the protocol Account). */
 export async function isAgentApproved(
   user: Address,
   agentAddress: Address,
 ): Promise<boolean> {
-  const agents = await info<{ address: string; validUntil: number }[]>({
+  const agents = await info<{ address: string; validUntil: number | null }[]>({
     type: "extraAgents",
     user,
   });
   return agents.some(
     (a) =>
       a.address.toLowerCase() === agentAddress.toLowerCase() &&
-      a.validUntil > Date.now(),
+      (a.validUntil == null || a.validUntil > Date.now()),
   );
+}
+
+/** What an Account currently has open: perp positions (signed size) and resting orders (incl. TP/SL), by coin. */
+export async function getExposureDetail(
+  user: Address,
+): Promise<{ positions: { coin: string; szi: number }[]; orderCoins: string[] }> {
+  const [state, orders] = await Promise.all([
+    info<{ assetPositions: { position: { coin: string; szi: string } }[] }>({
+      type: "clearinghouseState",
+      user,
+    }),
+    info<{ coin: string }[]>({ type: "frontendOpenOrders", user }),
+  ]);
+  return {
+    positions: state.assetPositions
+      .map((p) => ({ coin: p.position.coin, szi: Number(p.position.szi) }))
+      .filter((p) => p.szi !== 0),
+    orderCoins: orders.map((o) => o.coin),
+  };
 }

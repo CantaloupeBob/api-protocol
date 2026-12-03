@@ -12,10 +12,10 @@ import * as triggers from "./triggers.service.js";
 
 export const triggersRouter = Router();
 
-// GET /v1/triggers?userAddress=0x…&status=active
+// GET /v1/triggers?userAddress=0x…&accountAddress=0x…&status=active
 triggersRouter.get("/", async (req, res) => {
-  const { userAddress, status } = parse(ListTriggersQuerySchema, req.query);
-  res.json({ triggers: await triggers.listTriggers(userAddress, status) });
+  const { userAddress, accountAddress, status } = parse(ListTriggersQuerySchema, req.query);
+  res.json({ triggers: await triggers.listTriggers(userAddress, status, accountAddress) });
 });
 
 // GET /v1/triggers/:id

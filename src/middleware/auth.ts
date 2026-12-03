@@ -1,7 +1,6 @@
 import type { NextFunction, Request, Response } from "express";
 import { verifyTypedData, type Address, type Hex } from "viem";
 import { z } from "zod";
-import { config } from "../config.js";
 import {
   AUTH_HEADERS,
   EIP712_DOMAIN_NAME,
@@ -35,10 +34,15 @@ export const SIGNED_REQUEST_TYPES = {
   ],
 } as const;
 
+/**
+ * Deliberately no `chainId`: wallets refuse to sign typed data whose domain chainId differs from the connected
+ * chain, and this API isn't tied to one chain (the signer is the Account owner on HyperEVM, but nothing here is
+ * submitted on-chain). Replay protection comes from the server-issued single-use nonce, the timestamp, the action
+ * and the payload hash, not from the chain id.
+ */
 export const SIGNED_REQUEST_DOMAIN = {
   name: EIP712_DOMAIN_NAME,
   version: EIP712_DOMAIN_VERSION,
-  chainId: Number(BigInt(config.hyperliquid.signatureChainId)),
 } as const;
 
 const AuthHeadersSchema = z.object({

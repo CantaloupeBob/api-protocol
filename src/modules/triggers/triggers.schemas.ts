@@ -1,12 +1,9 @@
 import { z } from "zod";
-import { DECIMAL_STRING_PATTERN, TRIGGER_LIMITS as L } from "../../constants.js";
+import { TRIGGER_LIMITS as L } from "../../constants.js";
 import { triggerStatus } from "../../db/schema.js";
-import { AddressSchema } from "../../lib/schemas.js";
+import { AddressSchema, PositiveDecimalSchema } from "../../lib/schemas.js";
 
-const PositiveDecimal = z
-  .string()
-  .regex(DECIMAL_STRING_PATTERN, "Must be a positive decimal string")
-  .refine((v) => Number(v) > 0, "Must be greater than 0");
+const PositiveDecimal = PositiveDecimalSchema;
 
 /** Fire when the asset price crosses a fixed level. */
 const PriceCondition = z.strictObject({
@@ -34,6 +31,7 @@ const Pct = z.number().positive().max(L.maxPct);
 const tradeFields = {
   asset: z.string().min(1).max(32),
   isLong: z.boolean(),
+  /** Notional position size in USDC (not margin): margin required = sizeUsdc / leverage. */
   sizeUsdc: PositiveDecimal,
   leverage: z.number().int().min(1).max(L.maxLeverage),
   marginMode: z.enum(["cross", "isolated"]),
@@ -49,6 +47,8 @@ const tradeFields = {
 };
 
 export const CreateTriggerBodySchema = z.strictObject({
+  /** The Account the trade executes on (must be owned by the signer and have an approved agent). */
+  accountAddress: AddressSchema,
   ...tradeFields,
   marginMode: tradeFields.marginMode.default("cross"),
   reduceOnly: tradeFields.reduceOnly.default(false),
@@ -68,5 +68,6 @@ export type UpdateTriggerBody = z.infer<typeof UpdateTriggerBodySchema>;
 
 export const ListTriggersQuerySchema = z.object({
   userAddress: AddressSchema,
+  accountAddress: AddressSchema.optional(),
   status: z.enum(triggerStatus.enumValues).optional(),
 });

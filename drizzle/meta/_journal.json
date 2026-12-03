@@ -8,6 +8,41 @@
       "when": 1796255848635,
       "tag": "0000_mean_madelyne_pryor",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796258705872,
+      "tag": "0001_hl_account_address",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796259163156,
+      "tag": "0002_backend_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796259170836,
+      "tag": "0003_triggers_notify",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796333487865,
+      "tag": "0004_faucet_commands",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796333488357,
+      "tag": "0005_commands_notify",
+      "breakpoints": true
     }
   ]
 }

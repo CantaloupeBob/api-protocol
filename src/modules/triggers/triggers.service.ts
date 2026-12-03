@@ -4,7 +4,7 @@ import { config } from "../../config.js";
 import { db } from "../../db/client.js";
 import { triggers, type NewTrigger, type Trigger } from "../../db/schema.js";
 import { AppError } from "../../lib/errors.js";
-import { assertTradable } from "../../lib/hyperliquid.js";
+import { assertTradable, getMidPrice } from "../../lib/hyperliquid.js";
 import { requireApprovedAgent } from "../agents/agents.service.js";
 import type {
   Condition,
@@ -39,12 +39,21 @@ function toConditionColumns(
 }
 
 export function toTriggerDto(t: Trigger) {
-  const { conditionType, triggerPrice, priceDirection, moveBps, moveWindowMs, moveDirection, ...rest } = t;
+  const {
+    hlAccountAddress,
+    conditionType,
+    triggerPrice,
+    priceDirection,
+    moveBps,
+    moveWindowMs,
+    moveDirection,
+    ...rest
+  } = t;
   const condition =
     conditionType === "price"
       ? { type: conditionType, triggerPrice, direction: priceDirection }
       : { type: conditionType, moveBps, windowMs: moveWindowMs, direction: moveDirection };
-  return { ...rest, condition };
+  return { ...rest, accountAddress: hlAccountAddress, condition };
 }
 
 async function findTrigger(id: string) {
@@ -65,13 +74,18 @@ export async function getTrigger(id: string) {
   return toTriggerDto(await findTrigger(id));
 }
 
-export async function listTriggers(userAddress: Address, status?: Trigger["status"]) {
+export async function listTriggers(
+  userAddress: Address,
+  status?: Trigger["status"],
+  accountAddress?: Address,
+) {
   const rows = await db
     .select()
     .from(triggers)
     .where(
       and(
         eq(triggers.userAddress, userAddress),
+        accountAddress ? eq(triggers.hlAccountAddress, accountAddress) : undefined,
         status ? eq(triggers.status, status) : undefined,
       ),
     )
@@ -79,8 +93,32 @@ export async function listTriggers(userAddress: Address, status?: Trigger["statu
   return rows.map(toTriggerDto);
 }
 
+type PriceCondition = Extract<Condition, { type: "price" }>;
+
+/**
+ * A price trigger whose level is already reached would fire the moment the
+ * backend sees its next tick, so it is refused instead of silently opening a
+ * position (typically a typo or a stale chart).
+ */
+async function assertNotAlreadyReached(asset: string, c: PriceCondition) {
+  const current = await getMidPrice(asset);
+  const level = Number(c.triggerPrice);
+  const reached = c.direction === "above" ? current >= level : current <= level;
+  if (!reached) return;
+
+  const [side, other, hint] =
+    c.direction === "above" ? ["above", "below", "higher"] : ["below", "above", "lower"];
+  throw AppError.validation(
+    `Trigger price ${level} is not ${side} the current ${asset} price (${current}), so this trigger would fire immediately. ` +
+      `Use a ${hint} trigger price, or direction "${other}".`,
+    { asset, currentPrice: current, triggerPrice: level, direction: c.direction },
+  );
+}
+
 export async function createTrigger(userAddress: Address, body: CreateTriggerBody) {
-  const agent = await requireApprovedAgent(userAddress);
+  const { accountAddress, condition, ...trade } = body;
+  // Requires an Account owned by the user with an agent approved for it.
+  const agent = await requireApprovedAgent(userAddress, accountAddress);
 
   const [{ active } = { active: 0 }] = await db
     .select({ active: count() })
@@ -93,11 +131,19 @@ export async function createTrigger(userAddress: Address, body: CreateTriggerBod
   }
 
   await assertTradable(body.asset, body.leverage);
+  if (condition.type === "price") {
+    await assertNotAlreadyReached(body.asset, condition);
+  }
 
-  const { condition, ...trade } = body;
   const [row] = await db
     .insert(triggers)
-    .values({ ...trade, ...toConditionColumns(condition), userAddress, agentId: agent.id })
+    .values({
+      ...trade,
+      ...toConditionColumns(condition),
+      userAddress,
+      hlAccountAddress: accountAddress,
+      agentId: agent.id,
+    })
     .returning();
   return toTriggerDto(row!);
 }
@@ -107,8 +153,25 @@ export async function updateTrigger(id: string, userAddress: Address, body: Upda
   if (current.status !== "active") {
     throw AppError.conflict(`Trigger is ${current.status} and can no longer be edited`);
   }
-  await requireApprovedAgent(userAddress);
+  await requireApprovedAgent(userAddress, current.hlAccountAddress as Address);
   await assertTradable(body.asset ?? current.asset, body.leverage ?? current.leverage);
+
+  // Re-check only when the condition or the asset it is measured on changes, so
+  // editing e.g. the leverage of an existing trigger is never blocked by price.
+  const priceCondition: PriceCondition | undefined = body.condition
+    ? body.condition.type === "price"
+      ? body.condition
+      : undefined
+    : body.asset && body.asset !== current.asset && current.conditionType === "price"
+      ? {
+          type: "price",
+          triggerPrice: current.triggerPrice!,
+          direction: current.priceDirection!,
+        }
+      : undefined;
+  if (priceCondition) {
+    await assertNotAlreadyReached(body.asset ?? current.asset, priceCondition);
+  }
 
   const { condition, ...fields } = body;
   const [row] = await db
