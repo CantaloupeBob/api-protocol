@@ -71,4 +71,4 @@ export const COMMAND_LIMITS = {
 
 // Faucet
 export const FAUCET_DEFAULT_AMOUNT = "0.1";
-export const FAUCET_DEFAULT_COOLDOWN_MS = 60 * 60_000;
+export const FAUCET_DEFAULT_COOLDOWN_MS = 0;

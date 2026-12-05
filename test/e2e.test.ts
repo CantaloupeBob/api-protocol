@@ -36,10 +36,6 @@ run("api (real HTTP + Postgres, Hyperliquid + HyperEVM stubbed)", () => {
   // Stubbed faucet chain: raw transactions the API submitted, and a switch to make submission fail.
   const sentRawTxs: string[] = [];
   let rpcRejectsSend = false;
-  // Stubbed Ponder indexer (idx-protocol): what its GraphQL would return per owner, and a switch to take it down.
-  const indexed = new Map<string, { address: string; owner: string; createdAtBlock: string | null; createdAtTimestamp: string | null; createdTxHash: string | null }[]>();
-  let indexerDown = false;
-  let lastIndexerQuery: { query: string; variables: { owner: string } } | undefined;
   let rpcUnreachable = false;
   const realFetch = globalThis.fetch;
 
@@ -51,13 +47,6 @@ run("api (real HTTP + Postgres, Hyperliquid + HyperEVM stubbed)", () => {
     await crypto.initCrypto(process.env.MASTER_KEY!);
 
     vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
-      if (String(url).startsWith("http://indexer.test")) {
-        if (indexerDown) throw new TypeError("indexer down");
-        expect(String(url)).toBe("http://indexer.test:42069/graphql");
-        lastIndexerQuery = JSON.parse(init!.body as string);
-        const items = indexed.get(lastIndexerQuery!.variables.owner) ?? [];
-        return Response.json({ data: { accounts: { items } } });
-      }
       if (!String(url).includes("hyperliquid")) return realFetch(url, init);
       const req = JSON.parse(init!.body as string);
 
@@ -580,83 +569,6 @@ run("api (real HTTP + Postgres, Hyperliquid + HyperEVM stubbed)", () => {
       const res = await fetch(`${base}/health`, { headers: { origin: "http://app.test" } });
       expect(res.headers.get("access-control-allow-origin")).toBe("http://app.test");
       expect(res.headers.get("cross-origin-resource-policy")).toBe("cross-origin");
-    });
-  });
-
-  describe("account index (Ponder)", () => {
-    const list = async (owner: string) =>
-      (await (await fetch(`${base}/v1/accounts?ownerAddress=${owner}`)).json()).accounts as {
-        address: string; ownerAddress: string; blockNumber: number | null; createdAt: string | null; verified: boolean;
-      }[];
-    /** What Ponder stores: lower-case hex, bigints as strings. */
-    const index = (owner: string, account: string, extra: object = {}) => {
-      const row = {
-        address: account.toLowerCase(), owner: owner.toLowerCase(), createdAtBlock: "12",
-        createdAtTimestamp: "1790000000", createdTxHash: "0xabc", ...extra,
-      };
-      indexed.set(owner.toLowerCase(), [...(indexed.get(owner.toLowerCase()) ?? []), row]);
-    };
-
-    it("lists the owner's indexed Accounts, checksummed and re-verified on-chain", async () => {
-      const u = newUser();
-      index(u.address, u.hl);
-      const accounts = await list(u.address);
-      expect(accounts).toHaveLength(1);
-      expect(accounts[0]).toMatchObject({
-        address: u.hl, ownerAddress: u.address, blockNumber: 12, verified: true,
-        createdAt: new Date(1790000000 * 1000).toISOString(),
-      });
-      // asks the indexer for exactly this owner, lower-cased (Ponder stores lower-case hex)
-      expect(lastIndexerQuery!.variables.owner).toBe(u.address.toLowerCase());
-    });
-
-    it("never lists an Account the factory says the user no longer owns, even if the index is behind", async () => {
-      const [seller, buyer] = [newUser(), newUser()];
-      index(seller.address, seller.hl); // the index hasn't seen the transfer yet
-      accountOwners.set(seller.hl.toLowerCase(), buyer.address);
-      expect(await list(seller.address)).toHaveLength(0);
-    });
-
-    it("drops indexed addresses that aren't Accounts at all", async () => {
-      const u = newUser();
-      index(u.address, randomAddress());
-      expect(await list(u.address)).toHaveLength(0);
-    });
-
-    it("handles rows the indexer only partly knows (initialization seen, creation not yet)", async () => {
-      const u = newUser();
-      index(u.address, u.hl, { createdAtBlock: null, createdAtTimestamp: null, createdTxHash: null });
-      expect((await list(u.address))[0]).toMatchObject({ address: u.hl, blockNumber: null, createdAt: null });
-    });
-
-    it("returns an empty list for an owner with none", async () => {
-      expect(await list(newUser().address)).toEqual([]);
-    });
-
-    it("still answers, unverified, when HyperEVM is unreachable", async () => {
-      const u = newUser();
-      index(u.address, u.hl);
-      rpcUnreachable = true;
-      try {
-        const accounts = await list(u.address);
-        expect(accounts).toHaveLength(1);
-        expect(accounts[0]!.verified).toBe(false);
-      } finally {
-        rpcUnreachable = false;
-      }
-    });
-
-    it("answers 502 when the indexer is down, so clients can fall back", async () => {
-      indexerDown = true;
-      try {
-        expect((await fetch(`${base}/v1/accounts?ownerAddress=${newUser().address}`)).status).toBe(502);
-      } finally {
-        indexerDown = false;
-      }
-    });
-
-    it("requires a valid owner address", async () => {
-      expect((await fetch(`${base}/v1/accounts?ownerAddress=nope`)).status).toBe(400);
     });
   });
 

@@ -5,7 +5,6 @@ import helmet from "helmet";
 import { config } from "./config.js";
 import { AUTH_HEADERS } from "./constants.js";
 import { errorHandler, notFoundHandler } from "./middleware/error.js";
-import { accountsRouter } from "./modules/accounts/accounts.routes.js";
 import { agentsRouter } from "./modules/agents/agents.routes.js";
 import { commandsRouter } from "./modules/commands/commands.routes.js";
 import { faucetRouter } from "./modules/faucet/faucet.routes.js";
@@ -37,7 +36,6 @@ export function createApp() {
 
   const v1 = express.Router();
   v1.use("/nonces", noncesRouter);
-  v1.use("/accounts", accountsRouter);
   v1.use("/agents", agentsRouter);
   v1.use("/commands", commandsRouter);
   v1.use("/faucet", faucetRouter);

@@ -29,8 +29,6 @@ const EnvSchema = z.object({
         .map((o) => o.trim().replace(/\/$/, ""))
         .filter(Boolean),
     ),
-  // Base URL of the Ponder indexer (idx-protocol) that serves each owner's Accounts over GraphQL at /graphql.
-  INDEXER_URL: z.url().optional(),
   // Test-token faucet. Disabled unless both are set. The key must own the MockBTC contract (mint is onlyOwner).
   MOCK_BTC_ADDRESS: z
     .string()
@@ -55,7 +53,6 @@ export const config = {
   masterKey: env.MASTER_KEY,
   maxActiveTriggersPerUser: env.MAX_ACTIVE_TRIGGERS_PER_USER,
   corsOrigins: env.CORS_ORIGINS,
-  indexerUrl: env.INDEXER_URL?.replace(/\/$/, ""),
   faucet:
     env.MOCK_BTC_ADDRESS && env.FAUCET_PRIVATE_KEY
       ? {

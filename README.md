@@ -32,7 +32,7 @@ Browsers: set `CORS_ORIGINS` (comma-separated origins, e.g. `https://app.example
 origin call the API. The auth headers are non-simple, so every signed request is preceded by an `OPTIONS` preflight, which
 this handles; without the variable no CORS headers are sent (fine behind a same-origin proxy such as Vite's dev proxy).
 Faucet: set `MOCK_BTC_ADDRESS` and `FAUCET_PRIVATE_KEY` (must own the MockBTC contract and hold HYPE for gas;
-optional `FAUCET_AMOUNT`, default `0.1`, and `FAUCET_COOLDOWN_MS`, default 1 h); otherwise `/v1/faucet` answers `503`.
+optional `FAUCET_AMOUNT`, default `0.1`, and `FAUCET_COOLDOWN_MS`, default 0 = no limit); otherwise `/v1/faucet` answers `503`.
 
 Env: `ACCOUNT_FACTORY_ADDRESS` (required; the deployed `AccountFactory` on the HyperEVM chain of `HL_NETWORK`) and
 optional `HYPEREVM_RPC_URL` (defaults to the public RPC of `HL_NETWORK`).
@@ -69,7 +69,6 @@ body); `resource` is the `:id` for update/delete routes, else `""`.
 | DELETE | `/triggers/:id` | `trigger:delete` | soft delete → `cancelled` |
 | POST | `/commands` | `command:create` | body is a union on `type`, always with `accountAddress`: `open_position {asset,isLong,sizeUsdc,leverage,marginMode?,maxSlippageBps?,takeProfitPct?,stopLossPct?}` (market entry now; `sizeUsdc` is notional), `close_position {asset,percent?=100,maxSlippageBps?,cancelOrders?=true}`, `cancel_orders {asset?}`, `transfer {direction: spot_to_perp\|perp_to_spot, amountUsdc}` (always the Account's own balances; no destination field exists). Needs an owned Account with an approved agent (`403`/`409`). `409` when there's no position to close / no order to cancel, or 5 commands are already in flight. Returns `202` with a `pending` command: the backend executes it with the agent and writes the outcome |
 | GET | `/commands`, `/commands/:id` | – | list takes `userAddress`, optional `accountAddress`, `status`, `limit`. Poll `status` (`pending → running → done\|failed`), then read `result` / `error` |
-| GET | `/accounts?ownerAddress=` | – | the owner's Accounts, read from the Ponder indexer (`idx-protocol`, `INDEXER_URL`) and re-verified against `AccountFactory.accountToUser`, so a lagging index never lists an Account the user no longer owns. `verified:false` if HyperEVM was unreachable; `502` if the indexer is; `503` if `INDEXER_URL` isn't set. The index trails the chain by seconds, so a client that just created an Account should remember it |
 | POST | `/faucet` | `faucet:drip` | mints the test token to the signer (body `{}` or `{address}` = the signer). `429` with `details.nextEligibleAt` inside the cooldown, `503` if not configured. Returns once submitted: `{ txHash, amount, nextEligibleAt }` |
 | GET | `/triggers`, `/triggers/:id` | – | list takes `userAddress`, optional `accountAddress` and `status` |
 
@@ -92,7 +91,7 @@ A pending command the backend doesn't pick up within 5 minutes is failed instead
 - `agents.hl_account_address` / `triggers.hl_account_address` is the Account: trade, read balances and
   positions, and check approval for **that** address. `user_address` is only the owner.
 - `commands` (`pending` rows, `NOTIFY commands_created`): claim `pending → running`, execute with the Account's agent, write
-  `done` / `failed`. Accounts aren't stored here: `idx-protocol` (Ponder, its own schema/database) indexes them.
+  `done` / `failed`. Accounts aren't stored here: read `AccountFactory.getAccounts(owner)` on-chain.
 - Watch `triggers` where `status = 'active'`; own transitions to
   `executing` / `executed` / `failed` / `expired`. The API edits/cancels only
   `active` rows, guarded by `version`.
