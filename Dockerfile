@@ -16,6 +16,8 @@ WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --ignore-scripts --omit=dev
 COPY --from=build /app/dist ./dist
+# Migration files, so `node dist/db/migrate.js` works in this image (e.g. Railway pre-deploy).
+COPY --from=build /app/drizzle ./drizzle
 USER node
 EXPOSE 3000
 CMD ["node", "dist/server.js"]
