@@ -33,6 +33,8 @@ const tradeFields = {
   isLong: z.boolean(),
   /** Notional position size in USDC (not margin): margin required = sizeUsdc / leverage. */
   sizeUsdc: PositiveDecimal,
+  /** Alternative to sizeUsdc: size in whole base-asset units (e.g. BTC), independent of the price at fire time. */
+  sizeBase: PositiveDecimal,
   leverage: z.number().int().min(1).max(L.maxLeverage),
   marginMode: z.enum(["cross", "isolated"]),
   reduceOnly: z.boolean(),
@@ -46,24 +48,36 @@ const tradeFields = {
   condition: ConditionSchema,
 };
 
-export const CreateTriggerBodySchema = z.strictObject({
-  /** The Account the trade executes on (must be owned by the signer and have an approved agent). */
-  accountAddress: AddressSchema,
-  ...tradeFields,
-  marginMode: tradeFields.marginMode.default("cross"),
-  reduceOnly: tradeFields.reduceOnly.default(false),
-  maxSlippageBps: tradeFields.maxSlippageBps.default(L.defaultSlippageBps),
-  takeProfitPct: tradeFields.takeProfitPct.default(null),
-  stopLossPct: tradeFields.stopLossPct.default(null),
-  expiresAt: tradeFields.expiresAt.default(null),
-});
+const exactlyOneSize = (b: { sizeUsdc?: string; sizeBase?: string }) =>
+  (b.sizeUsdc === undefined) !== (b.sizeBase === undefined);
+const SIZE_MESSAGE = "Provide exactly one of sizeUsdc or sizeBase";
+
+export const CreateTriggerBodySchema = z
+  .strictObject({
+    /** The Account the trade executes on (must be owned by the signer and have an approved agent). */
+    accountAddress: AddressSchema,
+    ...tradeFields,
+    sizeUsdc: tradeFields.sizeUsdc.optional(),
+    sizeBase: tradeFields.sizeBase.optional(),
+    marginMode: tradeFields.marginMode.default("cross"),
+    reduceOnly: tradeFields.reduceOnly.default(false),
+    maxSlippageBps: tradeFields.maxSlippageBps.default(L.defaultSlippageBps),
+    takeProfitPct: tradeFields.takeProfitPct.default(null),
+    stopLossPct: tradeFields.stopLossPct.default(null),
+    expiresAt: tradeFields.expiresAt.default(null),
+  })
+  .refine(exactlyOneSize, SIZE_MESSAGE);
 export type CreateTriggerBody = z.infer<typeof CreateTriggerBodySchema>;
 
 /** Every field optional; `condition` is replaced wholesale when present. */
 export const UpdateTriggerBodySchema = z
   .strictObject(tradeFields)
   .partial()
-  .refine((b) => Object.keys(b).length > 0, "At least one field is required");
+  .refine((b) => Object.keys(b).length > 0, "At least one field is required")
+  .refine(
+    (b) => b.sizeUsdc === undefined || b.sizeBase === undefined,
+    SIZE_MESSAGE,
+  );
 export type UpdateTriggerBody = z.infer<typeof UpdateTriggerBodySchema>;
 
 export const ListTriggersQuerySchema = z.object({

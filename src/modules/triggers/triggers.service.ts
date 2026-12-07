@@ -178,6 +178,9 @@ export async function updateTrigger(id: string, userAddress: Address, body: Upda
     .update(triggers)
     .set({
       ...fields,
+      // Switching size mode clears the other column.
+      ...(fields.sizeUsdc !== undefined && { sizeBase: null }),
+      ...(fields.sizeBase !== undefined && { sizeUsdc: null }),
       ...(condition && toConditionColumns(condition)),
       version: current.version + 1,
       updatedAt: new Date(),

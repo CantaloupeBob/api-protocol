@@ -43,6 +43,13 @@
       "when": 1796333488357,
       "tag": "0005_commands_notify",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796584356980,
+      "tag": "0006_trigger_size_base",
+      "breakpoints": true
     }
   ]
 }
